@@ -244,6 +244,7 @@ $receiptText
     required String budget,
     String? preference,
     List<String>? avoidPlaces,
+    List<String>? fixIssues,
     List<String>? wishlist,
     List<String>? constraints,
     List<FutureSuggestion>? futureSuggestions,
@@ -492,6 +493,8 @@ ${resolvedHotels.asMap().entries.map((e) => '      * Hotel ${e.key + 1}: ${e.val
     - Group activities geographically within "$destination"! Each day of the itinerary MUST focus on ONE specific area or neighborhood within "$destination" (for example, if "$destination" is Penang, Day 1 could focus on George Town Heritage Zone, Day 2 on Batu Ferringhi / Teluk Bahang, Day 3 on Bayan Lepas; if "$destination" is Melaka, Day 1 on Bandar Hilir / Jonker, Day 2 on Ayer Keroh).
     - Do NOT jump across distant parts of the city/state on the same day. Every single activity on a given "dayNumber" MUST be found within that day's designated area in "$destination" to minimize travel time.
     - Consecutive activities MUST be close to each other in real life to make routing practical.
+    - Every activity MUST include "state": the Malaysian state or federal territory where it actually takes place (for example "Kuala Lumpur", "Selangor", "Penang", "Sabah"). For a "Transportation" activity, use the state where that trip starts.
+    - Keep each day in ONE state. Moving to another chosen destination MUST be its own "Transportation" activity whose "destination" or "description" names the mode (Flight, Train or Bus), with startTime/endTime that allow the real travel time. Peninsular Malaysia and Sabah/Sarawak are connected ONLY by Flight (about 2-3 hours).
 
     CRITICAL RULE FOR TIME SCHEDULING:
     - THIS IS THE MOST IMPORTANT RULE: You MUST generate an itinerary exactly for $numberOfDays day(s). If $numberOfDays is 3, return exactly 3 days. If $numberOfDays is 4, return exactly 4 days. The number of days returned MUST strictly match $numberOfDays!
@@ -546,6 +549,7 @@ ${resolvedHotels.asMap().entries.map((e) => '      * Hotel ${e.key + 1}: ${e.val
     - TRANSPORTATION IS THE ONLY EXCEPTION:
       * Only commute activities with "activityCategory": "Transportation" (e.g., "Walk to ...", "Local Transit to ...") can be repeated between destinations. All other activities must be distinct.
     ${(avoidPlaces != null && avoidPlaces.isNotEmpty) ? '\nCRITICAL REJECTION LIST FOR RETRY:\nThe following places were previously generated in a prior attempt but COULD NOT be found on Google Places API. You MUST NOT include any of these in your response. Instead, suggest different, verified, operating real-world venues/landmarks that are definitely searchable on Google Places:\n' + avoidPlaces.map((e) => '- "$e"').join('\n') : ''}
+    ${(fixIssues != null && fixIssues.isNotEmpty) ? '\nCRITICAL TRAVEL FIXES FOR RETRY:\nYour previous plan broke these travel rules. Fix every one of them in the new plan:\n${fixIssues.map((e) => '- $e').join('\n')}' : ''}
     
     Format your response STRICTLY as the following JSON object structure. Do NOT include markdown fences (no ```json ... ```), and do NOT include any extra text:
     
@@ -557,6 +561,7 @@ ${resolvedHotels.asMap().entries.map((e) => '      * Hotel ${e.key + 1}: ${e.val
         {
           "dayNumber": 1,
           "destination": "Actual Google Maps Business/Landmark Name in $destination",
+          "state": "Malaysian state where this place is",
           "imageKeyword": "Famous Landmark in $destination",
           "description": "Short description of the activity",
           "allocatedBudget": 50.0,
@@ -575,6 +580,7 @@ ${resolvedHotels.asMap().entries.map((e) => '      * Hotel ${e.key + 1}: ${e.val
     - estimatedExtraBudgetNeeded (double): If not all wishlist items could fit within the MYR $budget, return the estimated additional budget in MYR needed to cover the remaining uncovered wishlist items. Return 0.0 if all wishlist items are covered and totalAllocatedBudget <= $budget.
     - dayNumber (int): Sequential day (1 for Day 1, 2 for Day 2...).
     - destination (String): EXACT, FULL official business name or landmark on Google Maps. No generic names.
+    - state (String): Malaysian state or federal territory where the activity takes place (e.g. "Penang"). For "Transportation", the state where the trip starts.
     - imageKeyword (String): Landmark name or generic food type (e.g. "Nasi Lemak" instead of restaurant name).
     - allocatedBudget (double): UPPER BOUND / MAX estimated cost or fixed price in MYR. 0.0 for free.
     - duration (String): e.g., "60-90 min".

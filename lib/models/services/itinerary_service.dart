@@ -13,6 +13,7 @@ import '../configurations/image_resolver_config.dart';
 import '../repository/itinerary_repository.dart';
 import '../repository/i_itinerary_repository.dart';
 import '../../utils/id_generator.dart';
+import '../../utils/itinerary_geography_checker.dart';
 import 'i_itinerary_service.dart';
 
 class ItineraryService implements IItineraryService {
@@ -332,6 +333,9 @@ class ItineraryService implements IItineraryService {
       Map<String, Map<String, dynamic>?> searchCache = {};
       List<dynamic> lastJsonList = [];
       Map<String, dynamic>? lastParsedObj;
+      // Geography problems in the last attempt, sent back to Gemini to fix.
+      List<String> geographyIssues = [];
+      int? fewestGeographyIssues;
 
       double responseTotalAllocatedBudget = 0.0;
       double responseEstimatedExtraBudgetNeeded = 0.0;
@@ -343,6 +347,7 @@ class ItineraryService implements IItineraryService {
           budget: budget,
           preference: preference,
           avoidPlaces: failedDestinations,
+          fixIssues: geographyIssues.take(10).toList(),
           wishlist: wishlist,
           constraints: constraints,
           futureSuggestions: futureSuggestions,
@@ -365,15 +370,34 @@ class ItineraryService implements IItineraryService {
 
         if (parsedObj == null) {
           retries--;
-          if (retries == 0) {
+          // Fail only if no earlier attempt can be used as a fallback.
+          if (retries == 0 && lastJsonList.isEmpty) {
             throw Exception('Invalid JSON returned by Gemini: $responseText');
           }
           continue;
         }
 
         final jsonList = parsedObj['activities'] as List? ?? [];
-        lastJsonList = jsonList;
-        lastParsedObj = parsedObj;
+
+        // Reject impossible geography (a place outside the chosen states, or a
+        // state change without a flight/train/bus or enough time) and ask
+        // Gemini to fix exactly those problems on the next attempt.
+        geographyIssues = ItineraryGeographyChecker.findIssues(
+          jsonList,
+          destination,
+        );
+        // If every attempt has problems, fall back to the one with the fewest.
+        if (fewestGeographyIssues == null ||
+            geographyIssues.length <= fewestGeographyIssues) {
+          fewestGeographyIssues = geographyIssues.length;
+          lastJsonList = jsonList;
+          lastParsedObj = parsedObj;
+        }
+        if (geographyIssues.isNotEmpty) {
+          developer.log('Itinerary geography check failed: $geographyIssues');
+          retries--;
+          continue;
+        }
 
         if (!GooglePlacesApiConfig.isConfigured) {
           validatedList = jsonList;
@@ -510,7 +534,7 @@ class ItineraryService implements IItineraryService {
       if (validatedList.isEmpty) {
         if (lastJsonList.isNotEmpty) {
           developer.log(
-            'Google Places validation could not resolve all places; falling back to Gemini generated plan.',
+            'Validation did not fully pass after all attempts; using the best Gemini plan.',
           );
           validatedList = lastJsonList;
           if (lastParsedObj != null) {

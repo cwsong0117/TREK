@@ -39,6 +39,7 @@ class TransitScheduleHelper {
       return 'Negeri Sembilan';
     }
     if (l.contains('penang') ||
+        l.contains('pulau pinang') ||
         l.contains('butterworth') ||
         l.contains('bukit mertajam') ||
         l.contains('nibong') ||
